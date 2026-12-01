@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="214" viewBox="0 0 920 214" role="img" aria-labelledby="title">
+  <title id="title">Разбор партий · Stockfish 19</title>
+  <rect x="1" y="1" width="918" height="212" rx="24" fill="#102423" stroke="#3b6158" stroke-width="2"/>
+  <path d="M45 70h57v57H45zm57 57h57v57h-57z" fill="#255449"/>
+  <path d="M102 70h57v57h-57zm-57 57h57v57H45z" fill="#39715c"/>
+  <path d="M66 158h74m-65-8h55l-4-29-21-24-20 26-14 2-7-8 19-24 4-14 27 12 20 19 6 40m-38-44h1" fill="none" stroke="#d7f1e2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="205" y="111" fill="#f0fbf5" font-family="system-ui,sans-serif" font-size="56" font-weight="720">Разбор партий</text>
+  <text x="208" y="151" fill="#acd6c5" font-family="system-ui,sans-serif" font-size="21">Анализ ходов и вариантов · Stockfish 19</text>
+  <path d="M784 63h92m-92 30h92m-92 30h92m-92 30h92m-92 30h92m-92-120v120m31-120v120m31-120v120m30-120v120" fill="none" stroke="#31534d"/>
+  <path d="m784 150 31-28 31 7 30-43" fill="none" stroke="#7bdfb5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="876" cy="86" r="5" fill="#a9f4d4"/>
+</svg>

@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Разбор партий",
+  "version": "1.5.0",
+  "description": "Значки оценки хода на штатной доске завершённых партий Chess.com.",
+  "permissions": [
+    "activeTab",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://api.chess.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Оценить ходы на Chess.com",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.chess.com;"
+  },
+  "minimum_chrome_version": "116",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*"
+      ],
+      "js": [
+        "in-page.js"
+      ],
+      "run_at": "document_idle",
+      "css": [
+        "in-page.css"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+.sf-move-controls {
+  color-scheme: dark;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 8px;
+  font: 600 13px/1.35 system-ui, sans-serif;
+  color: #ecf4fa;
+  background: #1c2b38;
+}
+
+.sf-move-controls :is(button, input, textarea) {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: #273a4c;
+  border: 1px solid #526c82;
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+
+.sf-move-controls button { cursor: pointer; }
+.sf-move-controls button:first-child { border-color: #72afa5; }
+.sf-move-controls button:disabled { opacity: .55; cursor: default; }
+.sf-move-controls :focus-visible { outline: 2px solid #a6e5d9; outline-offset: 2px; }
+.sf-move-controls [hidden] { display: none !important; }
+.sf-move-status { font-weight: 500; overflow-wrap: anywhere; }
+.sf-move-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 3px);
+  left: 0;
+  right: 0;
+  padding: 11px;
+  background: #1c2b38;
+  border: 1px solid #526c82;
+  border-radius: 7px;
+  box-shadow: 0 6px 16px #0007;
+}
+.sf-move-menu label { display: grid; gap: 4px; margin-block: 6px; }
+.sf-move-menu :is(input, textarea) { width: 100%; min-width: 0; }
+.sf-move-menu textarea { resize: vertical; }
+.sf-move-menu details { margin-top: 9px; }
+.sf-move-menu summary { cursor: pointer; }
+
+.sf-move-layer { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+.sf-move-icon { display: inline-block; inline-size: 18px; block-size: 18px; flex: 0 0 18px; vertical-align: middle; }
+.sf-move-icon > svg { display: block; width: 100%; height: 100%; }
+.main-line-ply > .sf-move-icon {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 1px;
+  margin: 0;
+  transform: translateY(-50%);
+}
+.variation-line .node > .sf-move-icon { margin-inline-end: 3px; }
+.sf-move-layer > .sf-move-icon {
+  position: absolute;
+  width: clamp(15px, 5.2%, 38px);
+  height: auto;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 1px #0005);
+}
