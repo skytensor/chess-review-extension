@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Разбор партий",
-  "version": "1.5.0",
-  "description": "Значки оценки хода на штатной доске завершённых партий Chess.com.",
+  "version": "1.6.0",
+  "description": "Автоматический отчёт Stockfish для завершённых партий Chess.com.",
   "permissions": [
     "activeTab",
     "offscreen"
@@ -14,7 +14,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Оценить ходы на Chess.com",
+    "default_title": "Показать разбор партии",
     "default_icon": "icon.png"
   },
   "icons": {
@@ -31,6 +31,7 @@
         "https://chess.com/*"
       ],
       "js": [
+        "report.js",
         "in-page.js"
       ],
       "run_at": "document_idle",

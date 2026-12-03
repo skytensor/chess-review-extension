@@ -43,7 +43,7 @@ async function openReport(tab) {
     const result = await chrome.tabs.sendMessage(tab.id, {type: 'show-inline-report'});
     if (result?.opened) {
       await chrome.action.setBadgeText({tabId: tab.id, text: ''});
-      await chrome.action.setTitle({tabId: tab.id, title: 'Оценить ходы на Chess.com'});
+      await chrome.action.setTitle({tabId: tab.id, title: 'Показать разбор партии'});
       return;
     }
   } catch {
@@ -73,11 +73,11 @@ async function getArchive(month, username, path) {
       !/^game\/(?:live|daily)\/\d+$/.test(path)) throw new Error('Проверьте имя игрока и месяц.');
   const endpoint = `https://api.chess.com/pub/player/${username}/games/${month.replace('-', '/')}`;
   const response = await fetch(endpoint, {credentials: 'omit', signal: AbortSignal.timeout(15_000)});
-  if (!response.ok) throw new Error('Архив Chess.com сейчас недоступен. Можно загрузить PGN вручную.');
+  if (!response.ok) throw new Error('Архив Chess.com сейчас недоступен.');
   const {games} = await response.json();
   const match = games.find(game => game.rules === 'chess' && typeof game.pgn === 'string' && chessHost.test(game.url) &&
     new URL(game.url).pathname.replace(/\/$/, '') === '/' + path);
-  if (!match) throw new Error('Партия не найдена. Проверьте имя и месяц или загрузите PGN вручную.');
+  if (!match) throw new Error('Партия не найдена в открытом архиве.');
   return match.pgn;
 }
 

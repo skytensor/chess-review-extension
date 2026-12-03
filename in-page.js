@@ -32,13 +32,6 @@
     return element;
   }
 
-  function button(parent, text, fn) {
-    const element = add(parent, 'button', text);
-    element.type = 'button';
-    element.addEventListener('click', fn);
-    return element;
-  }
-
   function gameId() {
     return location.pathname.match(route)?.[1]?.toLowerCase();
   }
@@ -258,8 +251,8 @@
   }
 
   function mount(path, board, list, session) {
-    let moves = [];
-    let entries = new Map();
+    let moves = session.finished ? session.mainline : [];
+    let entries = session.finished ? session.mainEntries : new Map();
     let activeJob;
     let lookup;
     let lastEvent;
@@ -269,136 +262,115 @@
     let disposed = false;
     let variantJob;
     let lastVariantAttempt;
+    let attempted = Boolean(session.finished);
+    let initialSnapshot;
+    let status = '';
+    let failed = false;
     const markers = new Map();
     const placement = new Map();
     const variantEntries = session.entries;
 
-    const control = document.createElement('div');
-    control.className = 'sf-move-controls';
-    const start = button(control, 'Оценить ходы', () => void autoStart());
-    start.title = 'Локальные оценки Stockfish 19 для завершённой партии';
-    const menuButton = button(control, 'PGN', () => { menu.hidden = !menu.hidden; });
-    menuButton.title = 'Импорт PGN или поиск в архиве';
-    const stop = button(control, 'Стоп', () => cancel(true));
-    stop.hidden = true;
-    const status = add(control, 'span', '', 'sf-move-status');
-    status.setAttribute('role', 'status');
-    const menu = add(control, 'div', '', 'sf-move-menu');
-    menu.hidden = true;
-    const fileLabel = add(menu, 'label', 'Файл PGN');
-    const file = add(fileLabel, 'input');
-    file.type = 'file';
-    file.accept = '.pgn,.txt,application/x-chess-pgn,text/plain';
-    const textLabel = add(menu, 'label', 'Или вставьте PGN');
-    const pgn = add(textLabel, 'textarea');
-    pgn.rows = 3;
-    pgn.maxLength = 256000;
-    button(menu, 'Разобрать PGN', () => void analyze({pgn: pgn.value}));
-    file.addEventListener('change', async () => {
-      const source = file.files[0];
-      file.value = '';
-      if (!source || activeJob || lookup) return;
-      if (source.size > 1_024_000) { setStatus('Выберите PGN одной завершённой партии.'); return; }
-      try { await analyze({pgn: await source.text()}); }
-      catch { setStatus('Не удалось прочитать PGN.'); }
+    function selectMain(index) {
+      const move = moves[index];
+      if (!move) return;
+      mainlineNodes(list).find(node => moveIndex(node) === index && sanKey(sanFrom(node)) === sanKey(move.san))?.click();
+    }
+
+    const report = globalThis.createSfGameReport({
+      add, labels, makeIcon, onSelect: selectMain,
+      onRetry: () => { attempted = false; failed = false; initialSnapshot = undefined; checkAuto(); }
     });
-    const archive = add(menu, 'details');
-    add(archive, 'summary', 'Поиск этой партии в открытом архиве');
-    const nameLabel = add(archive, 'label', 'Имя игрока');
-    const username = add(nameLabel, 'input');
-    username.maxLength = 40;
-    username.autocomplete = 'off';
-    const titleName = /^([A-Za-z0-9_-]{1,40})\s+vs\.?\s/i.exec(document.title)?.[1];
-    username.value = titleName || '';
-    const monthLabel = add(archive, 'label', 'Месяц окончания');
-    const month = add(monthLabel, 'input');
-    month.type = 'month';
-    month.value = month.max = monthValue(new Date());
-    button(archive, 'Найти и разобрать', () => void findGame(username.value, [month.value]));
     const controlsAnchor = list.closest('.analysis-view-scrollable') || list;
-    controlsAnchor.before(control);
-    control.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !menu.hidden) {
-        event.stopPropagation();
-        menu.hidden = true;
-        menuButton.focus();
-      } else if (event.target.matches('input, textarea')) {
-        event.stopPropagation();
-      }
-    });
+    controlsAnchor.before(report.root);
+
+    function players() {
+      const scope = list.closest('.analysis-view-scrollable') || list.parentElement;
+      const taglines = [...(scope?.querySelectorAll('.analysis-game-title-tagline') || [])];
+      const ratingFrom = value => /^\d{1,5}$/.test(String(value ?? '')) ? Number(value) : undefined;
+      return ['White', 'Black'].map((side, index) => {
+        const tagline = taglines[index];
+        const text = tagline?.textContent.trim() || '';
+        const parsed = /^(?:[-–—]\s*)?([\w-]+)(?:\s*\((\d{1,5})\))?/.exec(text);
+        const profileLink = tagline?.querySelector('a[href*="/member/"]');
+        const username = /\/member\/([\w-]+)\/?(?:[?#]|$)/i.exec(profileLink?.getAttribute('href') || '')?.[1];
+        const displayedRating = /\((\d{1,5})\)/.exec(text)?.[1];
+        const name = session.headers?.[side];
+        return {name: name && name !== '?' ? name : tagline?.getAttribute('username') || username || parsed?.[1],
+          rating: ratingFrom(session.headers?.[side + 'Elo']) ?? ratingFrom(tagline?.getAttribute('rating')) ?? ratingFrom(displayedRating)};
+      });
+    }
+
+    function refreshReport() {
+      if (!attempted && !session.finished) return;
+      const selected = mainlineNodes(list).find(selectedMove);
+      report.update({entries, total: moves.length, players: players(), status, failed,
+        finished: Boolean(session.finished), activeIndex: selected ? moveIndex(selected) : -1});
+    }
 
     const layer = document.createElement('span');
     layer.className = 'sf-move-layer';
     board.append(layer);
 
-    function setStatus(text) { status.textContent = text; }
+    function setStatus(text) { status = text; schedule(); }
 
-    function toggleRunning() {
-      const running = Boolean(activeJob || lookup);
-      start.disabled = running;
-      stop.hidden = !running;
-    }
-
-    function cancel(display) {
+    function cancel() {
       lookup = undefined;
       const id = activeJob;
       activeJob = undefined;
       if (id) void request({type: 'inline-stop', id}).catch(() => {});
-      toggleRunning();
-      if (display) setStatus('Разбор остановлен.');
     }
 
-    function showMenu() {
-      menu.hidden = false;
-      pgn.focus();
+    function fail(message) {
+      failed = true;
+      setStatus(message);
+    }
+
+    function checkAuto() {
+      if (attempted || disposed || !completedResult(list)) return;
+      const count = mainlineNodes(list).length;
+      if (!count) return;
+      if (initialSnapshot !== count) {
+        initialSnapshot = count;
+        return;
+      }
+      attempted = true;
+      void autoStart();
     }
 
     async function autoStart() {
-      if (activeJob || lookup || disposed) return;
-      let fallbackReason;
+      let reason;
       try {
-        fallbackReason = await analyze({pageGame: readPageGame(list)}, true);
-        if (!fallbackReason) return;
+        reason = await analyze({pageGame: readPageGame(list)});
+        if (!reason) return;
       } catch (error) {
-        fallbackReason = error;
+        reason = error;
       }
       if (disposed) return;
-      if (!titleName) { showMenu(); setStatus(fallbackReason.message); return; }
-      const previous = new Date();
+      const titleName = /^([A-Za-z0-9_-]{1,40})\s+vs\.?\s/i.exec(document.title)?.[1] || players()[0].name;
+      if (!titleName || !/^[\w-]{1,40}$/.test(titleName)) { fail(reason.message); return; }
+      const today = new Date();
+      const previous = new Date(today.getTime());
       previous.setUTCDate(1);
       previous.setUTCMonth(previous.getUTCMonth() - 1);
-      await findGame(titleName, [monthValue(new Date()), monthValue(previous)]);
+      await findGame(titleName, [monthValue(today), monthValue(previous)]);
     }
 
     async function findGame(name, months) {
-      if (activeJob || lookup || disposed) return;
-      if (!/^[\w-]{1,40}$/.test(name.trim())) { showMenu(); setStatus('Укажите имя одного из игроков.'); return; }
       const attempt = {};
       lookup = attempt;
-      toggleRunning();
-      setStatus('Ищу партию в открытом архиве…');
-      try {
-        for (const value of months) {
-          const response = await request({type: 'inline-archive', month: value, username: name.trim().toLowerCase()})
-            .catch(error => ({error}));
-          if (lookup !== attempt) return;
-          if (response.pgn) {
-            lookup = undefined;
-            await analyze({pgn: response.pgn, archived: true});
-            return;
-          }
-          if (months.length === 1) throw response.error;
-        }
-        throw new Error('Партия не найдена в недавнем архиве. Загрузите PGN или укажите месяц.');
-      } catch (error) {
-        if (lookup === attempt && !disposed) {
-          showMenu();
-          setStatus(error?.message || 'Не удалось загрузить партию.');
-        }
-      } finally {
-        if (lookup === attempt) lookup = undefined;
-        toggleRunning();
+      setStatus('Ищу запись партии в открытом архиве…');
+      for (const month of months) {
+        const response = await request({type: 'inline-archive', month, username: name.toLowerCase()})
+          .catch(() => undefined);
+        if (lookup !== attempt || disposed) return;
+        if (!response?.pgn) continue;
+        lookup = undefined;
+        const error = await analyze({pgn: response.pgn});
+        if (error && !disposed) fail(error.message);
+        return;
       }
+      lookup = undefined;
+      fail('Не удалось прочитать запись партии.');
     }
 
     async function loadIcons() {
@@ -422,31 +394,20 @@
       return element;
     }
 
-    function matchingGame(record) {
-      const line = mainline(list);
-      return line.length === record.length &&
-        line.every(([index, san]) => record[index] && sanKey(record[index].san) === sanKey(san));
-    }
-
-    async function analyze({pgn, pageGame, archived}, silent = false) {
+    async function analyze({pgn, pageGame}) {
       if (activeJob || lookup || disposed) return;
-      const record = pgn?.trim();
-      if (!pageGame && !record) { setStatus('Добавьте запись PGN.'); return; }
-      if (record?.length > 256000) { setStatus('Выберите PGN одной партии размером до 256 КБ.'); return; }
       const id = crypto.randomUUID();
       activeJob = id;
       lastEvent = undefined;
       moves = [];
       entries = new Map();
       placement.clear();
-      schedule();
-      toggleRunning();
-      setStatus(pageGame ? 'Читаю ходы со страницы…' : 'Запускаю Stockfish 19…');
+      setStatus('Анализирует Stockfish 19…');
       try {
         icons ||= await loadIcons();
         session.icons = icons;
         if (activeJob !== id) return;
-        const response = await request({type: 'inline-start', id, pgn: record, pageGame});
+        const response = await request({type: 'inline-start', id, pgn, pageGame});
         if (activeJob !== id) {
           void request({type: 'inline-stop', id}).catch(() => {});
           return;
@@ -455,25 +416,17 @@
             response.moves[0]?.before.split(' ').slice(0, 4).join(' ') !== startingPosition) {
           throw new Error('Поддерживаются партии со стандартной начальной позицией.');
         }
-        if (!pageGame && !archived && !matchingGame(response.moves)) {
-          throw new Error('Ходы из этого файла PGN не совпадают с открытой партией. Нажмите «Оценить ходы» для автоматического разбора.');
-        }
         moves = response.moves;
         session.mainline = moves;
+        session.headers = response.headers;
         lastVariantAttempt = undefined;
-        menu.hidden = true;
         schedule();
         if (lastEvent) receive(lastEvent);
-        else setStatus(`Проверено ${entries.size} из ${moves.length}.`);
       } catch (error) {
         if (activeJob !== id) return;
-        cancel(false);
+        cancel();
         entries.clear();
         schedule();
-        if (!silent) {
-          showMenu();
-          setStatus(error.message);
-        }
         return error;
       }
     }
@@ -483,16 +436,18 @@
       const {type, entry} = message;
       if (type === 'move') {
         if (Number.isInteger(message.index) && labels[entry?.kind]) entries.set(message.index, entry);
-        if (moves.length) setStatus(`Проверено ${entries.size} из ${moves.length}.`);
         schedule();
         return;
       }
       if (!moves.length) { lastEvent = message; return; }
       activeJob = undefined;
-      toggleRunning();
-      if (type === 'complete') setStatus(`Готово · ${entries.size} ходов`);
-      if (type === 'failure') setStatus(message.error || 'Stockfish остановился.');
-      if (type === 'stopped') setStatus('Разбор остановлен.');
+      if (type === 'complete') {
+        session.finished = entries.size === moves.length;
+        session.mainEntries = entries;
+        setStatus('Анализ завершён');
+      } else if (type === 'failure') fail(message.error || 'Stockfish остановился.');
+      else if (type === 'stopped') fail('Разбор остановлен.');
+
     }
 
     function flipped() {
@@ -596,7 +551,7 @@
 
     function schedule() {
       if (disposed || frame !== undefined) return;
-      frame = requestAnimationFrame(() => { frame = undefined; updateMarkers(); });
+      frame = requestAnimationFrame(() => { frame = undefined; updateMarkers(); refreshReport(); });
     }
 
     const observer = new MutationObserver(changes => {
@@ -611,16 +566,18 @@
       attributeFilter: ['class', 'data-node', 'data-san', 'data-figurine', 'data-notation', 'aria-current', 'hidden', 'aria-hidden']});
     chrome.runtime.onMessage.addListener(receive);
     if (session.mainline) schedule();
+    checkAuto();
     return {
-      path, board, list, refresh: schedule, show: () => void autoStart(),
+      path, board, list, refresh: schedule, checkAuto,
+      show: () => { checkAuto(); if (!report.root.hidden) report.root.scrollIntoView?.({block: 'nearest'}); },
       destroy() {
         disposed = true;
         observer.disconnect();
         cancelAnimationFrame(frame);
-        cancel(false);
+        cancel();
         if (variantJob) void request({type: 'inline-variant-stop', id: variantJob.id}).catch(() => {});
         for (const icon of markers.values()) icon.remove();
-        control.remove();
+        report.root.remove();
         layer.remove();
         chrome.runtime.onMessage.removeListener(receive);
       }
@@ -636,6 +593,7 @@
     previousAddress = location.href;
     if (mounted && mounted.path === path && mounted.board === board && mounted.list === list) {
       if (navigated) mounted.refresh();
+      mounted.checkAuto();
       return;
     }
     mounted?.destroy();
