@@ -67,7 +67,7 @@
   border-block-end: 2px solid transparent;
 }
 .sf-report-mode[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
-.sf-report-chart { display: block; width: 100%; height: auto; background: #242321; border-radius: 4px; cursor: pointer; }
+.sf-report-chart { display: block; width: 100%; height: auto; background: #242321; border-radius: 4px; cursor: crosshair; }
 .sf-report-legend {
   display: flex;
   justify-content: center;
@@ -85,13 +85,10 @@
   background: #f1ce89;
 }
 .sf-report-legend span + span::before { background: #b4b6dd; }
-.sf-report-point { display: block; min-height: 1.4em; margin-top: .35rem; overflow-wrap: anywhere; }
-.sf-report-slider { display: block; width: 100%; margin: .35rem 0 1rem; accent-color: #a18a62; cursor: pointer; }
+.sf-report-point { display: block; min-height: 1.4em; margin: .35rem 0 .85rem; overflow-wrap: anywhere; }
 .sf-report-accuracy { font-size: 1.35em; font-weight: 750; }
 .sf-report-details { margin-top: 1.05rem; border-top: 1px solid var(--sf-rule); padding-top: .7rem; }
 .sf-report-details h3 { font-size: 1.04em; margin: 0 0 .35rem; }
-.sf-report-details summary { cursor: pointer; }
-.sf-report-details p { margin: .35rem 0 0; }
 .sf-report-table {
   width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums;
 }

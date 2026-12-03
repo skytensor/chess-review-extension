@@ -73,26 +73,46 @@
     });
     const canvas = add(content, 'canvas', '', 'sf-report-chart');
     canvas.width = 840;
-    canvas.height = 245;
-    canvas.setAttribute('aria-label', 'График основной линии партии');
+    canvas.height = 435;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', 'График партии, стрелки влево и вправо меняют ход');
     const legend = add(content, 'div', '', 'sf-report-legend');
     add(legend, 'span', 'Белые');
     add(legend, 'span', 'Чёрные');
     const detail = add(content, 'output', '', 'sf-report-point');
-    const slider = add(content, 'input', '', 'sf-report-slider');
-    slider.type = 'range';
-    slider.min = '0';
-    slider.value = '0';
-    slider.setAttribute('aria-label', 'Выбрать ход на графике');
-    slider.addEventListener('input', () => { preview = Number(slider.value); draw(); });
-    slider.addEventListener('change', () => { if (preview !== undefined) onSelect(preview); });
-    canvas.addEventListener('click', event => {
+    function goTo(index) {
+      if (!points[index]) return;
+      preview = index;
+      draw();
+      onSelect(index);
+    }
+
+    function followPointer(event) {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !points.length) return;
       const offset = (event.clientX - rect.left) / rect.width * canvas.width;
-      preview = Math.max(0, Math.min(points.length - 1, Math.round((offset - 20) / (canvas.width - 40) * Math.max(1, points.length - 1))));
-      draw();
-      onSelect(preview);
+      const index = Math.max(0, Math.min(points.length - 1,
+        Math.round((offset - 20) / (canvas.width - 40) * Math.max(1, points.length - 1))));
+      if (pointUnderPointer === index && event.type === 'pointermove') return;
+      pointUnderPointer = index;
+      goTo(index);
+    }
+
+    canvas.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'touch') followPointer(event);
+    });
+    canvas.addEventListener('pointerleave', () => { pointUnderPointer = undefined; });
+    canvas.addEventListener('click', followPointer);
+    canvas.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const index = preview ?? selection;
+      const last = points.findLastIndex(Boolean);
+      if (last < 0) return;
+      const destination = event.key === 'Home' ? 0 : event.key === 'End' ? last :
+        Math.max(0, Math.min(last, index + (event.key === 'ArrowLeft' ? -1 : 1)));
+      goTo(destination);
     });
 
     const grid = add(content, 'table', '', 'sf-report-players sf-report-table');
@@ -117,13 +137,10 @@
     const heading = add(add(table, 'thead'), 'tr');
     ['Категория', 'Белые', 'Чёрные'].forEach(text => add(heading, 'th', text).scope = 'col');
     const rows = add(table, 'tbody');
-    const method = add(content, 'details', '', 'sf-report-details');
-    add(method, 'summary', 'Как считаются показатели');
-    add(method, 'p', 'Точность — средняя оценка ходов по потере шансов, рассчитанной из Stockfish. Уровень партии — условный ориентир: рейтинг игрока + 12 × (точность − 80), с округлением до 50. Появляется после полного анализа при наличии рейтинга и пяти ходов этой стороны.');
-
     let points = [];
     let selection = -1;
     let preview;
+    let pointUnderPointer;
     let mode = 0;
     let renderedState;
     let renderedSize = -1;
@@ -133,7 +150,6 @@
       legend.hidden = mode === 0;
       const index = preview ?? selection;
       const marker = points[index];
-      slider.value = String(Math.max(0, index));
       detail.textContent = marker
         ? `${Math.floor(index / 2) + 1}${marker.entry.move.color === 'w' ? '.' : '…'} ${marker.entry.move.san} · ${mode ? percent(marker.accuracy) : positionText(marker.entry)}`
         : mode ? 'Линии показывают точность каждого хода' : 'Выше средней линии — преимущество белых';
@@ -192,7 +208,6 @@
       const size = entries.size;
       const stateKey = JSON.stringify([total, players, status, finished, failed]);
       content.hidden = size === 0;
-      slider.max = String(Math.max(0, total - 1));
       retry.hidden = !failed;
       if (renderedState !== stateKey || renderedSize !== size) {
         progress.hidden = finished || failed || !total;

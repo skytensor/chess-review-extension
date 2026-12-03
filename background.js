@@ -1,4 +1,5 @@
 const analysisPath = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?analysis\/(game\/(?:live|daily)\/\d+)(?:\/(?:analysis|review))?\/?$/i;
+const publicGamePath = /^(\/(?:[a-z]{2}(?:-[a-z]{2})?)|)\/(game\/(?:live|daily)\/\d+)\/?$/i;
 const chessHost = /^https:\/\/(?:www\.)?chess\.com\//i;
 const offscreenUrl = chrome.runtime.getURL('offscreen.html');
 let creatingOffscreen;
@@ -35,7 +36,16 @@ async function getIcons() {
 
 async function openReport(tab) {
   const source = tab.url || '';
-  if (!chessHost.test(source) || !analysisPath.test(new URL(source).pathname)) {
+  const url = chessHost.test(source) ? new URL(source) : undefined;
+  const publicGame = url?.pathname.match(publicGamePath);
+  if (publicGame && tab.id !== undefined) {
+    url.pathname = `${publicGame[1]}/analysis/${publicGame[2]}/analysis`;
+    url.search = '';
+    url.hash = '';
+    await chrome.tabs.update(tab.id, {url: url.href});
+    return;
+  }
+  if (!url || !analysisPath.test(url.pathname)) {
     await chrome.action.setTitle({tabId: tab.id, title: 'Откройте страницу анализа завершённой партии Chess.com'});
     return;
   }

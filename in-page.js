@@ -105,7 +105,8 @@
     const tidy = value => value?.textContent.replaceAll('½', '1/2').replace(/[\s\u200E\u200F]/g, '')
       .replace(/[−–—:]/g, '-') || '';
     const footer = tidy(list.querySelector('.result-row .game-result'));
-    const header = tidy(list.parentElement.querySelector('.analysis-game-title-result'));
+    const scope = list.closest('.analysis-view-component, .analysis-view-scrollable') || list.parentElement;
+    const header = tidy(scope?.querySelector('.analysis-game-title-result'));
     if ((footer && !valid.test(footer)) || (footer && header && footer !== header)) return '';
     return valid.test(footer || header) ? footer || header : '';
   }
@@ -187,10 +188,12 @@
       const first = line.get(0);
       const inline = first?.closest('.inline-move');
       const number = inline && [...inline.children].find(child => child.classList.contains('move-number'));
-      const count = Number(/^\s*(\d+)\s*[.．…]/.exec(number?.textContent || '')?.[1]);
-      if (!Number.isSafeInteger(count) || count < 1 ||
-          !first?.matches('.white-move, .black-move')) return undefined;
-      return (count - 1) * 2 + (first.classList.contains('black-move') ? 1 : 0);
+      const match = /^\s*(\d+)\s*([.．]{1,3}|…)/.exec(number?.textContent || '');
+      const count = Number(match?.[1]);
+      if (!Number.isSafeInteger(count) || count < 1) return undefined;
+      const black = first.classList.contains('black-move') ||
+        (!first.classList.contains('white-move') && (match[2].length > 1 || match[2] === '…'));
+      return (count - 1) * 2 + Number(black);
     }
 
     function history(line, count) {
@@ -352,15 +355,35 @@
     }
 
     function checkAuto() {
-      if (attempted || disposed || !completedResult(list)) return;
+      if (attempted || disposed) return;
       const count = mainlineNodes(list).length;
-      if (!count) return;
+      const result = completedResult(list);
+      const footer = list.querySelector('.result-row .game-result')?.textContent.trim();
+      if (!count || (!result && (footer === '*' || !archivePlayer()))) return;
       if (initialSnapshot !== count) {
         initialSnapshot = count;
         return;
       }
       attempted = true;
       void autoStart();
+    }
+
+    function archivePlayer() {
+      const titleName = /^([A-Za-z0-9_-]{1,40})\s+vs\.?\s/i.exec(document.title)?.[1];
+      const name = players()[0].name || titleName;
+      return /^[\w-]{1,40}$/.test(name || '') ? name : undefined;
+    }
+
+    function archiveMonths() {
+      const scope = list.closest('.analysis-view-component') || list.parentElement;
+      const date = scope?.querySelector('time[datetime]')?.getAttribute('datetime') ||
+        document.querySelector('meta[property="article:published_time"]')?.content;
+      const listedMonth = /^(\d{4}-\d{2})-\d{2}/.exec(date || '')?.[1];
+      const today = new Date();
+      const previous = new Date(today.getTime());
+      previous.setUTCDate(1);
+      previous.setUTCMonth(previous.getUTCMonth() - 1);
+      return [...new Set([listedMonth, monthValue(today), monthValue(previous)].filter(Boolean))];
     }
 
     async function autoStart() {
@@ -372,13 +395,9 @@
         reason = error;
       }
       if (disposed) return;
-      const titleName = /^([A-Za-z0-9_-]{1,40})\s+vs\.?\s/i.exec(document.title)?.[1] || players()[0].name;
-      if (!titleName || !/^[\w-]{1,40}$/.test(titleName)) { fail(reason.message); return; }
-      const today = new Date();
-      const previous = new Date(today.getTime());
-      previous.setUTCDate(1);
-      previous.setUTCMonth(previous.getUTCMonth() - 1);
-      await findGame(titleName, [monthValue(today), monthValue(previous)]);
+      const name = archivePlayer();
+      if (!name) { fail(reason.message); return; }
+      await findGame(name, archiveMonths());
     }
 
     async function findGame(name, months) {
@@ -490,19 +509,24 @@
     function analyzeSelectedVariant(notation, key) {
       const currentPlacement = positionFromBoard(board);
       if (!currentPlacement) return;
-      const attempt = `${key}|${currentPlacement}`;
-      if (lastVariantAttempt === attempt || variantJob?.attempt === attempt) return;
-      lastVariantAttempt = attempt;
-      const job = {id: crypto.randomUUID(), attempt};
+      const signature = `${key}|${currentPlacement}`;
+      if (variantJob) return;
+      if (lastVariantAttempt?.signature !== signature) lastVariantAttempt = {signature, count: 0, next: 0};
+      const attempt = lastVariantAttempt;
+      if (attempt.count >= 3 || Date.now() < attempt.next) return;
+      attempt.count++;
+      const job = {id: crypto.randomUUID()};
       variantJob = job;
       void request({type: 'inline-variant', id: job.id, notation, placement: currentPlacement}).then(({entry}) => {
         if (disposed || !entry?.played?.score || !labels[entry.kind]) return;
         variantEntries.set(key, entry);
-        schedule();
+        if (lastVariantAttempt === attempt) lastVariantAttempt = undefined;
       }).catch(() => {
-        // Chess.com can update the selected move before the board has settled.
+        // The board may still be animating, or the engine may be starting.
       }).finally(() => {
         if (variantJob === job) variantJob = undefined;
+        attempt.next = Date.now() + 250;
+        schedule();
       });
     }
 
@@ -530,6 +554,7 @@
         }
         mark(node, entry, labels[entry.kind]);
       }
+      const selectedMain = current;
       let selectedVariant = false;
       if (session.mainline) {
         for (const {node, notation} of variantPositions(list, session.mainline)) {
@@ -540,14 +565,22 @@
           const entry = variantEntries.get(key);
           if (entry) {
             const title = variantTitle(entry);
-            if (selected) current = {move: entry.move, entry, title};
+            if (selected) {
+              lastVariantAttempt = undefined;
+              current = {move: entry.move, entry, title};
+              session.lastShownVariant = current;
+            }
             mark(node, entry, title);
           } else if (selected) {
             analyzeSelectedVariant(notation, key);
           }
         }
       }
-      if (!selectedVariant) lastVariantAttempt = undefined;
+      if (!selectedVariant) {
+        lastVariantAttempt = undefined;
+        if (selectedMain) session.lastShownVariant = undefined;
+        else current ||= session.lastShownVariant;
+      }
       for (const [node, icon] of markers) {
         if (!visible.has(node)) { icon.remove(); markers.delete(node); }
       }
@@ -587,7 +620,7 @@
       }
     });
     observer.observe(board, {subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ['class']});
+      attributes: true, attributeFilter: ['class', 'data-square']});
     observer.observe(list, {subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ['class', 'data-node', 'data-san', 'data-figurine', 'data-notation', 'aria-current', 'hidden', 'aria-hidden']});
     chrome.runtime.onMessage.addListener(receive);
@@ -595,6 +628,7 @@
     checkAuto();
     return {
       path, board, list, refresh: schedule, checkAuto,
+      needsVariantRetry: () => !variantJob && lastVariantAttempt?.count < 3,
       show: () => {
         checkAuto();
         if (attempted || session.finished) setReportOpen(true, true);
@@ -623,7 +657,7 @@
     const navigated = previousAddress !== location.href;
     previousAddress = location.href;
     if (mounted && mounted.path === path && mounted.board === board && mounted.list === list) {
-      if (navigated) mounted.refresh();
+      if (navigated || mounted.needsVariantRetry()) mounted.refresh();
       mounted.checkAuto();
       return;
     }
