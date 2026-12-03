@@ -1,5 +1,5 @@
 (() => {
-  const colors = ['#79dbc0', '#e4ae80'];
+  const colors = ['#f1ce89', '#b4b6dd'];
   const important = new Set(['brilliant', 'great', 'mistake', 'miss', 'blunder']);
   const figures = {q: 9, r: 5, b: 3, n: 3};
   const decimal = new Intl.NumberFormat('ru', {maximumFractionDigits: 1, minimumFractionDigits: 1});
@@ -43,21 +43,25 @@
     return `≈ ${Math.max(100, Math.round((rating + 12 * (average(values) - 80)) / 50) * 50)}`;
   }
 
-  function createReport({add, onSelect, onRetry, labels, makeIcon}) {
+  function createReport({add, onSelect, onRetry, onClose, labels, makeIcon}) {
     const root = document.createElement('section');
     root.className = 'sf-game-report';
     root.hidden = true;
     root.setAttribute('aria-label', 'Локальный разбор партии');
     const head = add(root, 'header', '', 'sf-report-heading');
-    add(head, 'strong', 'Разбор партии');
-    const progress = add(head, 'span', '', 'sf-report-progress');
-    const retry = add(head, 'button', 'Повторить', 'sf-report-mode');
+    add(head, 'strong', 'Локальный разбор');
+    const close = add(head, 'button', 'К ходам', 'sf-report-close');
+    close.type = 'button';
+    close.addEventListener('click', onClose || (() => {}));
+    const body = add(root, 'div', '', 'sf-report-body');
+    const progress = add(body, 'span', '', 'sf-report-progress');
+    const retry = add(body, 'button', 'Повторить', 'sf-report-mode');
     retry.type = 'button';
     retry.hidden = true;
     retry.addEventListener('click', onRetry);
-    const state = add(root, 'p', '', 'sf-report-state');
+    const state = add(body, 'p', '', 'sf-report-state');
     state.setAttribute('role', 'status');
-    const content = add(root, 'div');
+    const content = add(body, 'div');
     content.hidden = true;
 
     const tabs = add(content, 'div', '', 'sf-report-modes');
@@ -91,17 +95,24 @@
       onSelect(preview);
     });
 
-    const grid = add(content, 'div', '', 'sf-report-players');
-    const cards = ['Белые', 'Чёрные'].map((side, index) => {
-      const card = add(grid, 'div', '', `sf-report-player sf-side-${index}`);
-      const name = add(card, 'strong', side);
-      const exact = add(card, 'div', '—', 'sf-report-accuracy');
-      const rating = add(card, 'div', 'Рейтинг: —', 'sf-report-rating');
-      const performance = add(card, 'div', 'Уровень партии: —', 'sf-report-rating');
+    const grid = add(content, 'table', '', 'sf-report-players sf-report-table');
+    const playerHead = add(add(grid, 'thead'), 'tr');
+    add(playerHead, 'th', 'Игроки').scope = 'col';
+    const metrics = add(grid, 'tbody');
+    const metricRows = ['Точность', 'Рейтинг', 'Уровень партии'].map(label => {
+      const row = add(metrics, 'tr');
+      add(row, 'th', label).scope = 'row';
+      return row;
+    });
+    const cards = ['Белые', 'Чёрные'].map(side => {
+      const name = add(playerHead, 'th', side);
+      name.scope = 'col';
+      const [exact, rating, performance] = metricRows.map(row => add(row, 'td', '—'));
+      exact.className = 'sf-report-accuracy';
       return {side, name, exact, rating, performance};
     });
-    const breakdown = add(content, 'details', '', 'sf-report-details');
-    add(breakdown, 'summary', 'Статистика ходов и этапов');
+    const breakdown = add(content, 'section', '', 'sf-report-details');
+    add(breakdown, 'h3', 'Статистика ходов и этапов');
     const table = add(breakdown, 'table', '', 'sf-report-table');
     const heading = add(add(table, 'thead'), 'tr');
     ['Категория', 'Белые', 'Чёрные'].forEach(text => add(heading, 'th', text).scope = 'col');
@@ -135,10 +146,19 @@
         const value = mode ? point.accuracy / 100 : point.whiteChances / 100;
         return 15 + (1 - value) * (height - 30);
       };
-      ctx.strokeStyle = '#6e827d';
+      ctx.strokeStyle = '#ffffff37';
       ctx.lineWidth = 1.8;
       for (const fraction of [0.25, 0.5, 0.75]) {
         ctx.beginPath(); ctx.moveTo(20, height * fraction); ctx.lineTo(width - 20, height * fraction); ctx.stroke();
+      }
+      const visiblePoints = points.flatMap((point, i) => point ? [{point, i}] : []);
+      if (!mode && visiblePoints.length) {
+        ctx.beginPath();
+        ctx.moveTo(x(visiblePoints[0].i), height / 2);
+        for (const {point, i} of visiblePoints) ctx.lineTo(x(i), y(point));
+        ctx.lineTo(x(visiblePoints.at(-1).i), height / 2);
+        ctx.fillStyle = '#f1ce8933';
+        ctx.fill();
       }
       const series = mode ? [0, 1] : [undefined];
       for (const side of series) {
@@ -169,14 +189,14 @@
     }
 
     function update({entries, total, players, status, activeIndex, finished, failed}) {
-      root.hidden = false;
       const size = entries.size;
       const stateKey = JSON.stringify([total, players, status, finished, failed]);
       content.hidden = size === 0;
       slider.max = String(Math.max(0, total - 1));
       retry.hidden = !failed;
       if (renderedState !== stateKey || renderedSize !== size) {
-        progress.textContent = total ? `${size} / ${total}` : '';
+        progress.hidden = finished || failed || !total;
+        progress.textContent = total ? `Stockfish · ${size} из ${total}` : '';
         state.textContent = failed || !size ? status : '';
         state.hidden = !state.textContent;
         points = Array.from({length: total}, (_, index) => {
@@ -193,8 +213,8 @@
           name.title = side;
           const values = sides[index].map(point => point.accuracy);
           exact.textContent = percent(average(values));
-          rating.textContent = `Рейтинг: ${player.rating ?? '—'}`;
-          performance.textContent = `Уровень партии: ${finished ? estimate(player.rating, values) : '—'}`;
+          rating.textContent = player.rating ?? '—';
+          performance.textContent = finished ? estimate(player.rating, values) : '—';
         });
         rows.replaceChildren();
         function row(title, pair, iconKind) {
@@ -220,7 +240,7 @@
       if (size) draw();
     }
 
-    return {root, update};
+    return {root, close, update};
   }
 
   globalThis.createSfGameReport = createReport;

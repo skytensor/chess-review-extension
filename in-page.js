@@ -276,12 +276,34 @@
       mainlineNodes(list).find(node => moveIndex(node) === index && sanKey(sanFrom(node)) === sanKey(move.san))?.click();
     }
 
+    const controlsAnchor = list.closest('.analysis-view-scrollable') || list;
+    const sidebar = list.closest('.analysis-view-component');
     const report = globalThis.createSfGameReport({
-      add, labels, makeIcon, onSelect: selectMain,
+      add, labels, makeIcon, onSelect: selectMain, onClose: () => setReportOpen(false, true),
       onRetry: () => { attempted = false; failed = false; initialSnapshot = undefined; checkAuto(); }
     });
-    const controlsAnchor = list.closest('.analysis-view-scrollable') || list;
-    controlsAnchor.before(report.root);
+    const switchRow = document.createElement('div');
+    switchRow.className = 'sf-report-switch';
+    switchRow.hidden = true;
+    const openReport = add(switchRow, 'button', 'Локальный разбор', 'sf-report-open');
+    openReport.type = 'button';
+    openReport.addEventListener('click', () => setReportOpen(true, true));
+    controlsAnchor.before(switchRow);
+    if (sidebar) {
+      sidebar.classList.add('sf-report-host');
+      sidebar.append(report.root);
+    } else {
+      controlsAnchor.before(report.root);
+    }
+
+    function setReportOpen(open, focus = false) {
+      session.reportOpen = open;
+      report.root.hidden = !open;
+      sidebar?.classList.toggle('sf-report-showing', open);
+      switchRow.hidden = open;
+      if (focus) (open ? report.close : openReport).focus({preventScroll: true});
+      if (open) schedule();
+    }
 
     function players() {
       const scope = list.closest('.analysis-view-scrollable') || list.parentElement;
@@ -302,6 +324,10 @@
 
     function refreshReport() {
       if (!attempted && !session.finished) return;
+      if (session.reportOpen === undefined) setReportOpen(true);
+      else if (report.root.hidden === session.reportOpen || switchRow.hidden !== session.reportOpen) {
+        setReportOpen(session.reportOpen);
+      }
       const selected = mainlineNodes(list).find(selectedMove);
       report.update({entries, total: moves.length, players: players(), status, failed,
         finished: Boolean(session.finished), activeIndex: selected ? moveIndex(selected) : -1});
@@ -569,7 +595,10 @@
     checkAuto();
     return {
       path, board, list, refresh: schedule, checkAuto,
-      show: () => { checkAuto(); if (!report.root.hidden) report.root.scrollIntoView?.({block: 'nearest'}); },
+      show: () => {
+        checkAuto();
+        if (attempted || session.finished) setReportOpen(true, true);
+      },
       destroy() {
         disposed = true;
         observer.disconnect();
@@ -577,6 +606,8 @@
         cancel();
         if (variantJob) void request({type: 'inline-variant-stop', id: variantJob.id}).catch(() => {});
         for (const icon of markers.values()) icon.remove();
+        sidebar?.classList.remove('sf-report-host', 'sf-report-showing');
+        switchRow.remove();
         report.root.remove();
         layer.remove();
         chrome.runtime.onMessage.removeListener(receive);

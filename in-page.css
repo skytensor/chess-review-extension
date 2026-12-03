@@ -1,70 +1,105 @@
-.sf-game-report {
-  --sf-stroke: #6e827d70;
-  color-scheme: dark;
-  flex: 0 1 auto;
-  min-height: 52px;
-  min-width: 0;
-  max-height: 42vh;
-  max-height: 42dvh;
-  overflow: auto;
-  box-sizing: border-box;
-  margin: 5px 8px 7px;
-  padding: 10px;
-  border: 1px solid var(--sf-stroke);
-  border-radius: 10px;
-  background: #1d2524;
-  color: #edf4ef;
-  font: 500 13px/1.4 system-ui, sans-serif;
-  scrollbar-width: thin;
+:where(.sf-report-host) { position: relative; }
+.sf-report-host.sf-report-showing > :not(.sf-game-report) {
+  visibility: hidden;
+  pointer-events: none;
 }
-.sf-game-report[hidden], .sf-game-report [hidden] { display: none !important; }
-.sf-game-report :focus-visible { outline: 2px solid #98e5cc; outline-offset: 2px; }
-.sf-report-heading, .sf-report-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sf-report-heading { justify-content: space-between; }
-.sf-report-heading strong { font-size: 15px; }
-.sf-report-progress, .sf-report-state, .sf-report-rating, .sf-report-point { color: #c2ceca; }
-.sf-report-state { margin: 5px 0 0; }
-.sf-report-modes { margin-block: 8px 6px; }
-.sf-report-mode {
-  border: 1px solid var(--sf-stroke);
-  border-radius: 6px;
-  padding: 4px 6px;
-  background: #263330;
+.sf-game-report {
+  --sf-rule: color-mix(in srgb, currentColor 19%, transparent);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   color: inherit;
+  font: inherit;
+}
+.sf-report-host > .sf-game-report {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.sf-game-report[hidden], .sf-game-report [hidden], .sf-report-switch[hidden] { display: none !important; }
+.sf-game-report :focus-visible, .sf-report-switch :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.sf-report-heading {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem 1.05rem;
+  border-block: 1px solid var(--sf-rule);
+}
+.sf-report-heading strong { font-size: 1.12em; }
+.sf-report-body {
+  padding: .75rem 1.05rem 1.15rem;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sf-game-report button, .sf-report-switch button {
+  color: inherit;
+  background: none;
+  border: 0;
   font: inherit;
   cursor: pointer;
 }
-.sf-report-mode[aria-pressed="true"] { color: #102821; background: #99d9c4; }
-.sf-report-chart { display: block; width: 100%; height: auto; background: #121c1b; border-radius: 6px; cursor: pointer; }
-.sf-report-legend { display: flex; gap: 12px; margin-top: 4px; }
-.sf-report-legend span:first-child { color: #79dbc0; }
-.sf-report-legend span:last-child { color: #e4ae80; }
-.sf-report-point { display: block; min-height: 1.4em; margin-top: 5px; overflow-wrap: anywhere; }
-.sf-report-slider { display: block; width: 100%; max-width: 100%; margin: 4px 0 8px; accent-color: #99d9c4; cursor: pointer; }
-.sf-report-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.sf-report-player {
-  --sf-player: #79dbc0;
-  min-width: 0;
-  padding: 6px;
-  border: 1px solid var(--sf-stroke);
-  border-inline-start: 3px solid var(--sf-player);
-  border-radius: 6px;
-  background: #252f2e;
-  overflow-wrap: anywhere;
+.sf-game-report .sf-report-close, .sf-report-switch .sf-report-open {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 4px;
+  padding: .37rem .6rem;
+  white-space: nowrap;
 }
-.sf-report-player.sf-side-1 { --sf-player: #e4ae80; }
-.sf-report-accuracy { color: var(--sf-player); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.sf-report-rating { font-size: 12px; }
-.sf-report-details { margin-top: 7px; border-top: 1px solid var(--sf-stroke); padding-top: 6px; }
+.sf-report-switch { padding: .4rem .75rem; }
+.sf-game-report .sf-report-close:hover, .sf-report-switch .sf-report-open:hover {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.sf-report-progress, .sf-report-state, .sf-report-point { opacity: .8; }
+.sf-report-state { margin: .4rem 0; }
+.sf-report-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .85rem;
+  margin-block: 0 .6rem;
+}
+.sf-report-modes .sf-report-mode {
+  padding: .3rem 0;
+  border-block-end: 2px solid transparent;
+}
+.sf-report-mode[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
+.sf-report-chart { display: block; width: 100%; height: auto; background: #242321; border-radius: 4px; cursor: pointer; }
+.sf-report-legend {
+  display: flex;
+  justify-content: center;
+  gap: 1.15rem;
+  margin-top: .33rem;
+  font-size: .9em;
+}
+.sf-report-legend span::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  height: .2em;
+  margin-inline-end: .36em;
+  vertical-align: middle;
+  background: #f1ce89;
+}
+.sf-report-legend span + span::before { background: #b4b6dd; }
+.sf-report-point { display: block; min-height: 1.4em; margin-top: .35rem; overflow-wrap: anywhere; }
+.sf-report-slider { display: block; width: 100%; margin: .35rem 0 1rem; accent-color: #a18a62; cursor: pointer; }
+.sf-report-accuracy { font-size: 1.35em; font-weight: 750; }
+.sf-report-details { margin-top: 1.05rem; border-top: 1px solid var(--sf-rule); padding-top: .7rem; }
+.sf-report-details h3 { font-size: 1.04em; margin: 0 0 .35rem; }
 .sf-report-details summary { cursor: pointer; }
-.sf-report-details p { margin: 5px 0 0; }
-.sf-report-table { width: 100%; margin-top: 4px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.sf-report-table :is(th, td) { padding: 3px; border-bottom: 1px solid var(--sf-stroke); }
-.sf-report-table thead th { text-align: center; }
-.sf-report-table th:first-child { text-align: start; }
-.sf-report-table td { text-align: center; }
-.sf-report-table td:nth-child(2) { color: #79dbc0; }
-.sf-report-table td:nth-child(3) { color: #e4ae80; }
+.sf-report-details p { margin: .35rem 0 0; }
+.sf-report-table {
+  width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums;
+}
+.sf-report-table :is(th, td) { padding: .44rem .2rem; text-align: center; overflow-wrap: anywhere; }
+.sf-report-table th:first-child { width: 48%; text-align: start; }
+.sf-report-table thead { border-bottom: 1px solid var(--sf-rule); }
+.sf-report-table tbody th { font-weight: 550; }
+.sf-report-players tbody tr + tr { border-top: 1px solid var(--sf-rule); }
 
 .sf-move-layer { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
 .sf-move-icon { display: inline-block; inline-size: 18px; block-size: 18px; flex: 0 0 18px; vertical-align: middle; }
