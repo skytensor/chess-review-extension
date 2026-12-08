@@ -134,10 +134,21 @@ export function numeric(score) {
   return Math.sign(score.value || -1) * (10_000 - Math.abs(score.value));
 }
 
-function classification(loss) {
-  if (loss >= 200) return 'blunder';
-  if (loss >= 100) return 'mistake';
-  if (loss >= 50) return 'inaccuracy';
+function winChance(score) {
+  if (score.type === 'mate') return score.value > 0 ? 100 : 0;
+  return 100 / (1 + Math.exp(-0.00368208 * score.value));
+}
+
+// Both scores are from the moving side's perspective at the same root position.
+export function winChanceLoss(best, played) {
+  return Math.max(0, winChance(best) - winChance(played));
+}
+
+export function classifyLoss(chanceLoss) {
+  if (chanceLoss >= 18) return 'blunder';
+  if (chanceLoss >= 10) return 'mistake';
+  if (chanceLoss >= 5) return 'inaccuracy';
+  if (chanceLoss <= 1.5) return 'excellent';
   return 'good';
 }
 
@@ -170,6 +181,8 @@ export async function analyzeGame(game, {signal, onMove, nodes = 25_000, classif
       const best = await engine.search(position, nodes);
       const played = best.best === uci ? best : await engine.search(position, nodes, uci);
       const loss = Math.max(0, numeric(best.score) - numeric(played.score));
+      const chanceLoss = winChanceLoss(best.score, played.score);
+      const playedWinChance = winChance(played.score);
       let alternatives;
       const alternativeMoves = () => alternatives ??= new Chess(move.before).moves({verbose: true})
         .map(candidate => candidate.from + candidate.to + (candidate.promotion || ''))
@@ -185,8 +198,8 @@ export async function analyzeGame(game, {signal, onMove, nodes = 25_000, classif
       const kind = classifyMove
         ? await classifyMove({move, best, played, loss, uci, playedMoves, otherChoice,
           onlyLegalMove: () => alternativeMoves().length === 0})
-        : classification(loss);
-      onMove({move, best, played, loss, kind,
+        : classifyLoss(chanceLoss);
+      onMove({move, best, played, loss, chanceLoss, playedWinChance, kind,
         recommendation: sanLine(move.before, [best.best]),
         continuation: sanLine(move.before, best.variation.length ? best.variation : [best.best])});
       playedMoves.push(uci);

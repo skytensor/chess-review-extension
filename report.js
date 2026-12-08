@@ -6,14 +6,8 @@
   const signed = new Intl.NumberFormat('ru', {signDisplay: 'exceptZero', maximumFractionDigits: 2});
   const sideIndex = color => color === 'w' ? 0 : 1;
 
-  function chances(score) {
-    if (score.type === 'mate') return score.value > 0 ? 100 : 0;
-    return 100 / (1 + Math.exp(-0.00368208 * score.value));
-  }
-
   function accuracy(entry) {
-    const drop = Math.max(0, chances(entry.best.score) - chances(entry.played.score));
-    return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669));
+    return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * entry.chanceLoss) - 3.1669));
   }
 
   function phase(entry, index) {
@@ -218,7 +212,7 @@
           const entry = entries.get(index);
           if (!entry) return undefined;
           const side = sideIndex(entry.move.color);
-          const win = chances(entry.played.score);
+          const win = entry.playedWinChance;
           return {entry, side, accuracy: accuracy(entry), whiteChances: side ? 100 - win : win, phase: phase(entry, index)};
         });
         const sides = [0, 1].map(side => points.filter(point => point?.side === side));

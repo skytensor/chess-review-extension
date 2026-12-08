@@ -1,5 +1,5 @@
 import {Chess} from './vendor/chess.mjs';
-import {numeric} from './analysis.mjs';
+import {classifyLoss, numeric, winChanceLoss} from './analysis.mjs';
 
 const initial = new Chess().fen();
 const material = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
@@ -47,12 +47,9 @@ export function createClassifier(openings) {
       }
       return 'best';
     }
-    if (loss >= 100 && bestScore >= 150 && playedScore >= -50 && playedScore <= 50) return 'miss';
-    if (loss >= 200) return 'blunder';
-    if (loss >= 100) return 'mistake';
-    if (loss >= 50) return 'inaccuracy';
-    if (loss <= 15) return 'excellent';
-    return 'good';
+    const chanceLoss = winChanceLoss(best.score, played.score);
+    if (chanceLoss >= 10 && bestScore >= 150 && playedScore >= -50 && playedScore <= 50) return 'miss';
+    return classifyLoss(chanceLoss);
   };
 }
 
